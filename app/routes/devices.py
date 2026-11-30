@@ -1,5 +1,8 @@
-from fastapi import APIRouter, status
+from typing import Annotated
 
+from fastapi import APIRouter, Depends, status
+
+from app.db.dependencies import get_device_repository, get_device_service
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -8,13 +11,13 @@ from app.models import (
     DeviceSummary,
     StatusUpdate,
 )
-from app.repositories.device_repository import InMemoryDeviceRepository
+from app.repositories.contracts import DeviceRepository
 from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
-repository = InMemoryDeviceRepository()
-device_service = DeviceService(repository)
+DeviceServiceDependency = Annotated[DeviceService, Depends(get_device_service)]
+DeviceRepositoryDependency = Annotated[DeviceRepository, Depends(get_device_repository)]
 
 
 @router.post(
@@ -27,17 +30,19 @@ device_service = DeviceService(repository)
         }
     },
 )
-def create_device(device: DeviceCreate) -> DeviceResponse:
+def create_device(
+    device: DeviceCreate, device_service: DeviceServiceDependency
+) -> DeviceResponse:
     return device_service.register(device)
 
 
 @router.get("/devices", response_model=list[DeviceResponse])
-def list_devices() -> list[DeviceResponse]:
+def list_devices(device_service: DeviceServiceDependency) -> list[DeviceResponse]:
     return device_service.list()
 
 
 @router.get("/devices/summary", response_model=DeviceSummary)
-def get_device_summary() -> DeviceSummary:
+def get_device_summary(device_service: DeviceServiceDependency) -> DeviceSummary:
     return device_service.get_device_summary()
 
 
@@ -48,7 +53,7 @@ def get_device_summary() -> DeviceSummary:
         status.HTTP_404_NOT_FOUND: {"description": "The device was not found."}
     },
 )
-def get_device(device_id: str) -> DeviceResponse:
+def get_device(device_id: str, device_service: DeviceServiceDependency) -> DeviceResponse:
     return device_service.get(device_id)
 
 
@@ -59,7 +64,9 @@ def get_device(device_id: str) -> DeviceResponse:
         status.HTTP_404_NOT_FOUND: {"description": "The device was not found."}
     },
 )
-async def probe_device(device_id: str) -> dict[str, str | bool]:
+async def probe_device(
+    device_id: str, device_service: DeviceServiceDependency
+) -> dict[str, str | bool]:
     device_service.get(device_id)
     return await simulate_device_probe(device_id)
 
@@ -71,12 +78,14 @@ async def probe_device(device_id: str) -> dict[str, str | bool]:
         status.HTTP_404_NOT_FOUND: {"description": "The device was not found."}
     },
 )
-def update_device_status(device_id: str, update: StatusUpdate) -> DeviceResponse:
+def update_device_status(
+    device_id: str, update: StatusUpdate, device_service: DeviceServiceDependency
+) -> DeviceResponse:
     return device_service.update_status(device_id, update.status)
 
 
 @router.get("/alerts", response_model=list[AlertResponse])
-def list_alerts() -> list[AlertResponse]:
+def list_alerts(repository: DeviceRepositoryDependency) -> list[AlertResponse]:
     return repository.list_alerts()
 
 

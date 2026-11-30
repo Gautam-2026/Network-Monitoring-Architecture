@@ -51,4 +51,4 @@ An IT team registers a branch router as online. When the team learns it is offli
 
 ## What this version does not do
 
-This is a small learning project, not a finished monitoring service. Team members update statuses themselves; NetPulse does not connect to equipment or detect outages automatically. Alerts are recorded in NetPulse, not sent as external notifications. Device records and alerts are temporary and are cleared when the application restarts.
+This is a small learning project, not a finished monitoring service. Team members update statuses themselves; NetPulse does not connect to equipment or detect outages automatically. Alerts are recorded in NetPulse, not sent as external notifications. Device records and alerts are stored locally and remain available after a restart.
