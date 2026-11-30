@@ -49,6 +49,10 @@ The check always reports a registered device as reachable and clearly marks the 
 
 An IT team registers a branch router as online. When the team learns it is offline, they update its status in NetPulse, which records an alert. When the team later marks it online again, NetPulse records a second alert. Both appear in the alert list.
 
+## Persistence and durability
+
+Device records and alerts are persisted in a local SQLite database. They survive server restarts and power outages. Each request receives its own database session that commits successfully or rolls back atomically if an error occurs; a device status change and its alert are stored together or not at all.
+
 ## What this version does not do
 
-This is a small learning project, not a finished monitoring service. Team members update statuses themselves; NetPulse does not connect to equipment or detect outages automatically. Alerts are recorded in NetPulse, not sent as external notifications. Device records and alerts are stored locally and remain available after a restart.
+This is a small learning project, not a finished monitoring service. Team members update statuses themselves; NetPulse does not connect to equipment or detect outages automatically. Alerts are recorded in NetPulse, not sent as external notifications. External users cannot delete devices or modify them after registration. This version does not support multiple monitoring sites, clustering, or remote database servers.
