@@ -12,3 +12,11 @@ uvicorn app.main:app --reload
 ```
 
 The API documentation is available at http://127.0.0.1:8000/docs.
+Devices and alerts are stored in memory and are cleared whenever the server
+restarts, including reloads after code changes.
+
+## Simulated probe example
+
+From the project root, run `python -m examples.async_probe_demo` to compare
+sequential and concurrent simulated probes. It does not contact real devices or
+require a database.

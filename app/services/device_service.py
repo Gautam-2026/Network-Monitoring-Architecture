@@ -1,8 +1,14 @@
 """Device business rules and orchestration."""
 
-from app.events import create_offline_alert
-from app.models import DeviceCreate, DeviceResponse, DeviceStatus
-from app.repositories.device_repository import InMemoryDeviceRepository
+from app.events import create_status_change_alert
+from app.models import (
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceSummary,
+    DeviceType,
+)
+from app.repositories.contracts import DeviceRepository
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -14,7 +20,7 @@ class DeviceNotFoundError(Exception):
 
 
 class DeviceService:
-    def __init__(self, repository: InMemoryDeviceRepository) -> None:
+    def __init__(self, repository: DeviceRepository) -> None:
         self._repository = repository
 
     def register(self, device: DeviceCreate) -> DeviceResponse:
@@ -35,6 +41,21 @@ class DeviceService:
     def list(self) -> list[DeviceResponse]:
         return self._repository.list_devices()
 
+    def get_device_summary(self) -> DeviceSummary:
+        devices = self._repository.list_devices()
+        status_counts: dict[DeviceStatus, int] = {"online": 0, "offline": 0}
+        device_types: set[DeviceType] = set()
+        for device in devices:
+            status_counts[device.status] += 1
+            device_types.add(device.device_type)
+
+        return DeviceSummary(
+            total_devices=len(devices),
+            online_count=status_counts["online"],
+            offline_count=status_counts["offline"],
+            device_types=sorted(device_types),
+        )
+
     def get(self, device_id: str) -> DeviceResponse:
         device = self._repository.get_device(device_id)
         if device is None:
@@ -52,7 +73,9 @@ class DeviceService:
         if updated_device is None:
             raise DeviceNotFoundError(f"Device '{device_id}' was not found.")
 
-        if existing_device.status == "online" and status == "offline":
-            create_offline_alert(self._repository, device_id)
+        if existing_device.status != status:
+            create_status_change_alert(
+                self._repository, device_id, existing_device.status, status
+            )
 
         return updated_device
