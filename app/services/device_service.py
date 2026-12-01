@@ -1,6 +1,12 @@
 """Device business rules and orchestration."""
 
+from collections.abc import Callable
+from functools import partial
+
+import structlog
+
 from app.events import create_status_change_alert
+from app.logging_config import device_id_digest
 from app.models import (
     DeviceCreate,
     DeviceResponse,
@@ -10,23 +16,50 @@ from app.models import (
 )
 from app.repositories.contracts import DeviceRepository
 
+logger = structlog.get_logger(__name__)
 
-class DeviceAlreadyExistsError(Exception):
+
+class DeviceError(Exception):
+    def __init__(self, message: str, *, device_id: str | None = None) -> None:
+        super().__init__(message)
+        self.device_id = device_id
+
+
+class DeviceAlreadyExistsError(DeviceError):
     """Raised when a device ID is already registered."""
 
 
-class DeviceNotFoundError(Exception):
+class DeviceNotFoundError(DeviceError):
     """Raised when a requested device does not exist."""
 
 
+def _device_not_found(device_id: str) -> DeviceNotFoundError:
+    return DeviceNotFoundError(
+        f"Device '{device_id}' was not found.", device_id=device_id
+    )
+
+
 class DeviceService:
-    def __init__(self, repository: DeviceRepository) -> None:
+    def __init__(
+        self,
+        repository: DeviceRepository,
+        schedule_log: Callable[[Callable[[], None]], None] | None = None,
+    ) -> None:
         self._repository = repository
+        self._schedule_log = schedule_log
+
+    def _log_event(self, event: str, device_id: str) -> None:
+        log = partial(logger.info, event, device_id=device_id_digest(device_id))
+        if self._schedule_log is None:
+            log()
+        else:
+            self._schedule_log(log)
 
     def register(self, device: DeviceCreate) -> DeviceResponse:
         if self._repository.get_device(device.device_id) is not None:
             raise DeviceAlreadyExistsError(
-                f"Device '{device.device_id}' is already registered."
+                f"Device '{device.device_id}' is already registered.",
+                device_id=device.device_id,
             )
 
         response = DeviceResponse(
@@ -59,7 +92,7 @@ class DeviceService:
     def get(self, device_id: str) -> DeviceResponse:
         device = self._repository.get_device(device_id)
         if device is None:
-            raise DeviceNotFoundError(f"Device '{device_id}' was not found.")
+            raise _device_not_found(device_id)
         return device
 
     def update_status(
@@ -67,15 +100,18 @@ class DeviceService:
     ) -> DeviceResponse:
         existing_device = self._repository.get_device(device_id)
         if existing_device is None:
-            raise DeviceNotFoundError(f"Device '{device_id}' was not found.")
+            raise _device_not_found(device_id)
 
         updated_device = self._repository.update_status(device_id, status)
         if updated_device is None:
-            raise DeviceNotFoundError(f"Device '{device_id}' was not found.")
+            raise _device_not_found(device_id)
 
         if existing_device.status != status:
             create_status_change_alert(
                 self._repository, device_id, existing_device.status, status
             )
+            self._log_event("device_status_changed", device_id)
+            if existing_device.status == "online" and status == "offline":
+                self._log_event("offline_alert_created", device_id)
 
         return updated_device

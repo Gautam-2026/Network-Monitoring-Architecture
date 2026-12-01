@@ -23,6 +23,54 @@ the async route, which can briefly block the event loop; this is a small-lab
 trade-off. For production, move that lookup off the event loop or use an
 async database driver.
 
+## Structured logging
+
+At startup NetPulse configures its named application loggers at INFO level
+without changing Uvicorn's handlers. Each application event is a JSON line
+with `event`, `level` and `timestamp` (UTC ISO 8601). For example:
+
+```json
+{"event":"request_completed","level":"info","timestamp":"2026-12-01T08:46:02.260069Z","request_id":"lab-trace-401","method":"PATCH","path":"/devices/{device_id}/status","status_code":200,"duration_ms":14.65}
+{"event":"device_status_changed","level":"info","timestamp":"2026-12-01T08:46:02.261119Z","request_id":"lab-trace-401","device_id":"d2ee14973d937d839d1da5afe8d166d6bccedc19f091df5402e58ea7145c67ea"}
+{"event":"offline_alert_created","level":"info","timestamp":"2026-12-01T08:46:02.261644Z","request_id":"lab-trace-401","device_id":"d2ee14973d937d839d1da5afe8d166d6bccedc19f091df5402e58ea7145c67ea"}
+```
+
+`request_id` correlates events from one HTTP request; `device_id` identifies
+the device involved across requests. Application logs contain the SHA-256
+digest of a device ID, not the ID used in API requests. Digests permit
+correlation but are not secret: predictable IDs can be guessed. Each response
+includes `X-Request-ID`: a supplied ID is accepted only if it is 1-64 ASCII
+letters, digits, underscores, or hyphens; otherwise a new ID is generated.
+Request IDs are logged and should not contain secrets.
+
+* **INFO** records registration and status events and one `request_completed`
+  event per request, including method, route template (or unmatched path),
+  status and middleware duration. The duration ends when the response is
+  prepared, not after background tasks finish; their events can appear later.
+* **WARNING** records handled device-not-found and duplicate-device errors.
+* **ERROR** records unexpected exceptions with their type and stack-frame
+  locations, without exception messages or local variables.
+
+Application events exclude query strings and request bodies. Do not put
+credentials in URL paths or log whole bodies, credentials, tokens, or personal
+data. Exceptions are re-raised, so server-level logs may separately include
+their messages; Uvicorn access logs can also contain raw paths and query
+strings and should be configured appropriately.
+
+Other context fields are excluded to avoid accidentally logging sensitive
+data. Top-level fields named `password`, `token`, `api_key`, `authorization`,
+or `secret` (case-insensitive) are retained only as `"***"`.
+
+Redaction is a last-resort safety net, not permission to log whole request
+bodies, personal data, or nested sensitive structures. It does not inspect
+nested values, free-form messages, or fields with other names.
+
+Registration requests, completed registrations, status changes, and
+online-to-offline alert creation produce distinct events. For HTTP requests,
+completed registration, status-change and alert events are logged only after
+the request transaction commits. The existing alert behavior creates an alert
+for either direction of a status transition.
+
 ## SQLite CRUD example
 
 Run `python -m examples.sqlite_crud_demo` from the project root to demonstrate
@@ -38,4 +86,6 @@ require a database.
 ## Tests
 
 Run `python -m pytest -q` from the project root. SQLite tests use isolated
-temporary database files, not the application's `netpulse.db`.
+temporary database files, not the application's `netpulse.db`. The FastAPI
+TestClient tests override the request-scoped database session and use the same
+temporary database for application startup and requests.

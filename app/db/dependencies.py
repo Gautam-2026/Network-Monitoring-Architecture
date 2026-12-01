@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import BackgroundTasks, Depends
 from sqlalchemy.orm import Session
 
 from app.db.database import get_session
@@ -19,5 +19,6 @@ def get_device_repository(
 
 def get_device_service(
     repository: Annotated[DeviceRepository, Depends(get_device_repository)],
+    background_tasks: BackgroundTasks,
 ) -> DeviceService:
-    return DeviceService(repository)
+    return DeviceService(repository, schedule_log=background_tasks.add_task)

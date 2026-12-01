@@ -1,9 +1,12 @@
+import logging
+
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import URL
 
 from app.db import database
 from app.db.models import Base
+from app.logging_config import configure_logging
 
 
 @pytest.fixture(autouse=True)
@@ -38,3 +41,19 @@ def empty_sqlite_engine(sqlite_url):
 def sqlite_engine(empty_sqlite_engine):
     Base.metadata.create_all(bind=empty_sqlite_engine)
     return empty_sqlite_engine
+
+
+@pytest.fixture
+def capture_app_logs(caplog, monkeypatch):
+    logger = logging.getLogger("app")
+    monkeypatch.setattr(logger, "handlers", [])
+    monkeypatch.setattr(logger, "level", logger.level)
+    monkeypatch.setattr(logger, "propagate", logger.propagate)
+    configure_logging()
+    logger.addHandler(caplog.handler)
+    try:
+        yield caplog
+    finally:
+        logger.removeHandler(caplog.handler)
+        for handler in logger.handlers:
+            handler.close()

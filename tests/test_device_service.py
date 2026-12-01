@@ -1,4 +1,5 @@
 from datetime import timedelta
+import json
 
 import pytest
 from starlette.routing import Match
@@ -60,6 +61,18 @@ def test_missing_device_raises(repository_and_service):
         service.update_status("missing", "offline")
 
 
+def test_disappearing_device_status_update_raises_not_found(
+    repository_and_service, monkeypatch
+):
+    repository, service = repository_and_service
+    service.register(make_device())
+    monkeypatch.setattr(repository, "update_status", lambda device_id, status: None)
+    with pytest.raises(DeviceNotFoundError) as error:
+        service.update_status("RTR-101", "offline")
+
+    assert error.value.device_id == "RTR-101"
+
+
 def test_initial_offline_registration_does_not_create_alert(repository_and_service):
     repository, service = repository_and_service
 
@@ -79,6 +92,22 @@ def test_online_to_offline_creates_one_alert(repository_and_service):
     assert len(alerts) == 1
     assert alerts[0].device_id == "RTR-101"
     assert alerts[0].timestamp.utcoffset() == timedelta(0)
+
+
+def test_service_status_events_without_request_context(
+    repository_and_service, capture_app_logs
+):
+    _, service = repository_and_service
+    service.register(make_device())
+
+    service.update_status("RTR-101", "offline")
+
+    events = [json.loads(record.getMessage()) for record in capture_app_logs.records]
+    assert [event["event"] for event in events] == [
+        "device_status_changed",
+        "offline_alert_created",
+    ]
+    assert all("request_id" not in event for event in events)
 
 
 def test_repeated_offline_update_does_not_create_another_alert(

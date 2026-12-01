@@ -1,8 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+import structlog
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 
 from app.db.dependencies import get_device_repository, get_device_service
+from app.logging_config import device_id_digest
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -16,6 +18,7 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter()
+logger = structlog.get_logger(__name__)
 DeviceServiceDependency = Annotated[DeviceService, Depends(get_device_service)]
 DeviceRepositoryDependency = Annotated[DeviceRepository, Depends(get_device_repository)]
 
@@ -31,9 +34,20 @@ DeviceRepositoryDependency = Annotated[DeviceRepository, Depends(get_device_repo
     },
 )
 def create_device(
-    device: DeviceCreate, device_service: DeviceServiceDependency
+    device: DeviceCreate,
+    device_service: DeviceServiceDependency,
+    background_tasks: BackgroundTasks,
 ) -> DeviceResponse:
-    return device_service.register(device)
+    logger.info(
+        "device_registration_requested", device_id=device_id_digest(device.device_id)
+    )
+    registered = device_service.register(device)
+    background_tasks.add_task(
+        logger.info,
+        "device_registered",
+        device_id=device_id_digest(registered.device_id),
+    )
+    return registered
 
 
 @router.get("/devices", response_model=list[DeviceResponse])
