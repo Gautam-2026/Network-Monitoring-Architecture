@@ -147,6 +147,78 @@ def test_device_registration_alert_persistence_and_errors(client_factory, sqlite
         assert stored_alerts[0].message == "Device RTR-101 changed from online to offline."
 
 
+def test_device_list_filters_sorts_and_paginates(client_factory):
+    devices = [
+        {
+            "device_id": "SW-2",
+            "name": "Floor Switch",
+            "device_type": "switch",
+            "ip_address": "192.168.10.2",
+            "status": "offline",
+        },
+        {
+            "device_id": "RTR-1",
+            "name": "Branch Router",
+            "device_type": "router",
+            "ip_address": "192.168.10.1",
+            "status": "online",
+        },
+        {
+            "device_id": "SRV-1",
+            "name": "Metrics Server",
+            "device_type": "server",
+            "ip_address": "192.168.10.3",
+            "status": "offline",
+        },
+    ]
+    with client_factory() as client:
+        for device in devices:
+            assert client.post("/devices", json=device).status_code == 201
+
+        all_devices = client.get("/devices")
+        assert all_devices.status_code == 200
+        assert [device["device_id"] for device in all_devices.json()] == [
+            "RTR-1",
+            "SRV-1",
+            "SW-2",
+        ]
+
+        filtered = client.get("/devices?status=offline&device_type=server")
+        assert [device["device_id"] for device in filtered.json()] == ["SRV-1"]
+        searched = client.get("/devices?search=FLOOR")
+        assert [device["device_id"] for device in searched.json()] == ["SW-2"]
+
+        page = client.get("/devices?limit=1&offset=1")
+        assert [device["device_id"] for device in page.json()] == ["SRV-1"]
+
+
+def test_device_list_offset_uses_default_page_size_and_validates_queries(
+    client_factory,
+):
+    from app.routes.devices import DEFAULT_PAGE_SIZE
+
+    with client_factory() as client:
+        for index in range(DEFAULT_PAGE_SIZE + 2):
+            device = {
+                "device_id": "DEVICE-{0:02d}".format(index),
+                "name": "Test Device {0}".format(index),
+                "device_type": "server",
+                "ip_address": "192.168.10.1",
+            }
+            assert client.post("/devices", json=device).status_code == 201
+
+        response = client.get("/devices?offset=1")
+        assert response.status_code == 200
+        assert len(response.json()) == DEFAULT_PAGE_SIZE
+
+        for query in ("limit=0", "limit=101", "offset=-1"):
+            invalid = client.get(
+                "/devices?" + query, headers={"X-Request-ID": "query-check"}
+            )
+            assert invalid.status_code == 422
+            assert invalid.headers["X-Request-ID"] == "query-check"
+
+
 def test_session_override_rolls_back_failed_update(
     client_factory, sqlite_engine, monkeypatch
 ):

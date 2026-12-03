@@ -16,6 +16,17 @@ Devices and alerts are stored in the local `netpulse.db` SQLite database and
 remain available after a restart. Startup creates the tables if needed. Data
 from the earlier in-memory version is not automatically migrated.
 
+`GET /devices` returns all matching devices by default. It accepts optional
+`status`, `device_type`, and case-insensitive `search` filters, plus `limit`
+(1-100) and `offset` (0 or greater). Results are sorted by device ID before
+pagination. Supplying an offset without a limit uses the default page size of
+20; omitting both returns all matches.
+
+Run `python -m scripts.seed_devices` from the project root to add the 15 demo
+devices to the local database. Because the dataset has no device ID column, the
+script uses each device name as its ID. Existing records matching a demo name
+or IP address are skipped and never overwritten.
+
 Uvicorn is the ASGI server and FastAPI is the ASGI application. ASGI supports
 async endpoints such as the simulated probe, unlike the older synchronous WSGI
 interface. The probe currently performs its synchronous SQLAlchemy lookup in

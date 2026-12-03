@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, BackgroundTasks, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 
 from app.db.dependencies import get_device_repository, get_device_service
 from app.logging_config import device_id_digest
@@ -11,6 +11,8 @@ from app.models import (
     DeviceProbeResponse,
     DeviceResponse,
     DeviceSummary,
+    DeviceStatus,
+    DeviceType,
     StatusUpdate,
 )
 from app.repositories.contracts import DeviceRepository
@@ -19,6 +21,7 @@ from app.services.probe import simulate_device_probe
 
 router = APIRouter()
 logger = structlog.get_logger(__name__)
+DEFAULT_PAGE_SIZE = 20
 DeviceServiceDependency = Annotated[DeviceService, Depends(get_device_service)]
 DeviceRepositoryDependency = Annotated[DeviceRepository, Depends(get_device_repository)]
 
@@ -51,8 +54,28 @@ def create_device(
 
 
 @router.get("/devices", response_model=list[DeviceResponse])
-def list_devices(device_service: DeviceServiceDependency) -> list[DeviceResponse]:
-    return device_service.list()
+def list_devices(
+    device_service: DeviceServiceDependency,
+    status_filter: Annotated[DeviceStatus | None, Query(alias="status")] = None,
+    device_type: DeviceType | None = None,
+    search: str | None = None,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int | None, Query(ge=0)] = None,
+) -> list[DeviceResponse]:
+    effective_limit = (
+        limit
+        if limit is not None
+        else DEFAULT_PAGE_SIZE
+        if offset is not None
+        else None
+    )
+    return device_service.list(
+        status=status_filter,
+        device_type=device_type,
+        search=search,
+        limit=effective_limit,
+        offset=offset or 0,
+    )
 
 
 @router.get("/devices/summary", response_model=DeviceSummary)
