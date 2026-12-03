@@ -9,6 +9,15 @@ from app.db.models import Base
 from app.logging_config import configure_logging
 
 
+def pytest_terminal_summary(terminalreporter):
+    passed = len(terminalreporter.stats.get("passed", []))
+    failed = len(terminalreporter.stats.get("failed", []))
+    errors = len(terminalreporter.stats.get("error", []))
+    terminalreporter.write_line(
+        f"Test totals: {passed} passed, {failed} failed, {errors} errors"
+    )
+
+
 @pytest.fixture(autouse=True)
 def forbid_application_database():
     def reject_connection(*args, **kwargs):

@@ -22,6 +22,11 @@ from the earlier in-memory version is not automatically migrated.
 pagination. Supplying an offset without a limit uses the default page size of
 20; omitting both returns all matches.
 
+`POST /devices` requires `device_id`, a nonblank `name`, a `device_type`
+(`router`, `switch`, or `server`), and a valid IPv4 `ip_address`. `status` is
+optional and defaults to `online`. A duplicate `device_id` returns HTTP 409;
+successful registrations return HTTP 201 and are committed to SQLite.
+
 Run `python -m scripts.seed_devices` from the project root to add the 15 demo
 devices to the local database. Because the dataset has no device ID column, the
 script uses each device name as its ID. Existing records matching a demo name

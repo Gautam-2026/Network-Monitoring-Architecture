@@ -147,6 +147,41 @@ def test_device_registration_alert_persistence_and_errors(client_factory, sqlite
         assert stored_alerts[0].message == "Device RTR-101 changed from online to offline."
 
 
+@pytest.mark.parametrize(
+    ("invalid_device", "missing_field"),
+    [
+        ({"name": ""}, None),
+        ({"name": "   "}, None),
+        ({"device_type": "firewall"}, None),
+        ({"ip_address": "999.1.1.1"}, None),
+        ({"ip_address": "2001:db8::1"}, None),
+        ({}, "device_id"),
+        ({}, "name"),
+        ({}, "device_type"),
+        ({}, "ip_address"),
+    ],
+)
+def test_device_registration_rejects_invalid_fields(
+    client_factory, sqlite_engine, invalid_device, missing_field
+):
+    device = {
+        "device_id": "RTR-101",
+        "name": "Branch Router",
+        "device_type": "router",
+        "ip_address": "192.168.10.1",
+    }
+    if missing_field is not None:
+        device.pop(missing_field)
+    device.update(invalid_device)
+
+    with client_factory() as client:
+        response = client.post("/devices", json=device)
+
+    assert response.status_code == 422
+    with Session(sqlite_engine) as session:
+        assert session.scalars(select(DeviceRow)).all() == []
+
+
 def test_device_list_filters_sorts_and_paginates(client_factory):
     devices = [
         {
@@ -190,6 +225,48 @@ def test_device_list_filters_sorts_and_paginates(client_factory):
 
         page = client.get("/devices?limit=1&offset=1")
         assert [device["device_id"] for device in page.json()] == ["SRV-1"]
+
+
+def test_device_list_combines_search_and_filters_and_returns_empty_list(
+    client_factory,
+):
+    devices = [
+        {
+            "device_id": "RTR-OFFLINE",
+            "name": "Branch Router Offline",
+            "device_type": "router",
+            "ip_address": "192.168.10.1",
+            "status": "offline",
+        },
+        {
+            "device_id": "RTR-ONLINE",
+            "name": "Branch Router Online",
+            "device_type": "router",
+            "ip_address": "192.168.10.2",
+            "status": "online",
+        },
+        {
+            "device_id": "SW-OFFLINE",
+            "name": "Branch Switch Offline",
+            "device_type": "switch",
+            "ip_address": "192.168.10.3",
+            "status": "offline",
+        },
+    ]
+    with client_factory() as client:
+        for device in devices:
+            assert client.post("/devices", json=device).status_code == 201
+
+        response = client.get(
+            "/devices?search=BRANCH&status=offline&device_type=router"
+        )
+        assert response.status_code == 200
+        assert isinstance(response.json(), list)
+        assert response.json() == [devices[0]]
+
+        empty = client.get("/devices?search=no-such-device")
+        assert empty.status_code == 200
+        assert empty.json() == []
 
 
 def test_device_list_offset_uses_default_page_size_and_validates_queries(
