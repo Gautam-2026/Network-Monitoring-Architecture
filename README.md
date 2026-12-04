@@ -27,6 +27,17 @@ pagination. Supplying an offset without a limit uses the default page size of
 optional and defaults to `online`. A duplicate `device_id` returns HTTP 409;
 successful registrations return HTTP 201 and are committed to SQLite.
 
+`GET /analytics/devices` is read-only and returns device totals and grouped
+counts, alert totals and counts per device, devices with repeated alerts, and
+the latest alert for each device. Devices without alerts are included with a
+zero alert count.
+
+Run `python -m scripts.seed_demo_alerts` to insert three clearly marked
+analytics demonstration alerts for the existing `RTR-101` and `SVR-102`
+devices. The command is idempotent. Run `python -m scripts.seed_demo_alerts
+--cleanup` to remove only those exact demo alert records; it does not modify
+devices or other alerts.
+
 Run `python -m scripts.seed_devices` from the project root to add the 15 demo
 devices to the local database. Because the dataset has no device ID column, the
 script uses each device name as its ID. Existing records matching a demo name

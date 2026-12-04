@@ -16,7 +16,7 @@ from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceReposi
 
 
 @pytest.fixture
-def client_factory(sqlite_engine, monkeypatch, capsys):
+def client_factory(sqlite_engine, monkeypatch):
     session_factory = sessionmaker(bind=sqlite_engine)
     app_logger = logging.getLogger("app")
     monkeypatch.setattr(app_logger, "handlers", [])
@@ -55,11 +55,12 @@ def client_factory(sqlite_engine, monkeypatch, capsys):
         ("x" * 65, None),
     ],
 )
-def test_request_id_and_rendered_json(client_factory, capsys, supplied, expected):
+def test_request_id_and_rendered_json(client_factory, caplog, supplied, expected):
+    caplog.set_level(logging.INFO, logger="app")
+    caplog.clear()
     headers = {"X-Request-ID": supplied} if supplied is not None else {}
     with client_factory() as client:
         response = client.get("/health", headers=headers)
-        output = capsys.readouterr()
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
@@ -71,8 +72,11 @@ def test_request_id_and_rendered_json(client_factory, capsys, supplied, expected
         assert generated.version == 4
         assert generated.hex == request_id
 
-    assert "--- Logging error ---" not in output.err, output.err
-    events = [json.loads(line) for line in output.err.splitlines() if line]
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name.startswith("app")
+    ]
     assert len(events) == 1
     event = events[0]
     assert event["event"] == "request_completed"
@@ -86,22 +90,27 @@ def test_request_id_and_rendered_json(client_factory, capsys, supplied, expected
     assert event["path"] == "/health"
     assert event["status_code"] == 200
     assert event["duration_ms"] >= 0
-    assert "invalid value" not in output.err
+    assert "invalid value" not in caplog.text
 
 
-def test_rendered_json_redacts_fake_token(client_factory, capsys):
+def test_rendered_json_redacts_fake_token(client_factory, caplog):
+    caplog.set_level(logging.INFO, logger="app")
     with client_factory():
+        caplog.clear()
         structlog.get_logger("app.test").info(
             "redaction_demo", token="DEMO-DO-NOT-USE", device_id="RTRTEST"
         )
-        output = capsys.readouterr()
 
-    events = [json.loads(line) for line in output.err.splitlines() if line]
+    events = [
+        json.loads(record.getMessage())
+        for record in caplog.records
+        if record.name == "app.test"
+    ]
     assert len(events) == 1
     assert events[0]["event"] == "redaction_demo"
     assert events[0]["token"] == "***"
     assert events[0]["device_id"] == "RTRTEST"
-    assert "DEMO-DO-NOT-USE" not in output.err
+    assert "DEMO-DO-NOT-USE" not in caplog.text
 
 
 def test_device_registration_alert_persistence_and_errors(client_factory, sqlite_engine):

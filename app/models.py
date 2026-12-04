@@ -47,6 +47,42 @@ class DeviceSummary(BaseModel):
     device_types: list[DeviceType]
 
 
+class DeviceTypeAnalytics(BaseModel):
+    device_type: str
+    count: int
+
+
+class DeviceStatusAnalytics(BaseModel):
+    status: str
+    count: int
+
+
+class DeviceAlertAnalytics(BaseModel):
+    device_id: str
+    name: str
+    alert_count: int
+
+
+class LatestDeviceAlert(BaseModel):
+    id: int
+    device_id: str
+    name: str
+    message: str
+    timestamp: datetime
+
+
+class DeviceAnalyticsResponse(BaseModel):
+    total_devices: int
+    online_devices: int
+    offline_devices: int
+    devices_by_type: list[DeviceTypeAnalytics]
+    devices_by_status: list[DeviceStatusAnalytics]
+    total_alerts: int
+    alert_counts_per_device: list[DeviceAlertAnalytics]
+    repeated_alert_devices: list[DeviceAlertAnalytics]
+    latest_alerts: list[LatestDeviceAlert]
+
+
 class DeviceProbeResponse(BaseModel):
     device_id: str
     reachable: bool

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from app.db.database import engine, get_session
 from app.db.models import Base
 from app.logging_config import configure_logging, device_id_digest
+from app.routes.analytics import router as analytics_router
 from app.routes.devices import router as devices_router
 from app.services.device_service import DeviceAlreadyExistsError, DeviceNotFoundError
 
@@ -104,4 +105,7 @@ async def device_not_found_handler(
 
 app.include_router(
     devices_router, dependencies=[Depends(get_session, scope="function")]
+)
+app.include_router(
+    analytics_router, dependencies=[Depends(get_session, scope="function")]
 )

@@ -7,8 +7,17 @@ from sqlalchemy.orm import Session
 
 from app.db.database import get_session
 from app.repositories.contracts import DeviceRepository
+from app.repositories.sqlalchemy_analytics_repository import (
+    SQLAlchemyAnalyticsRepository,
+)
 from app.repositories.sqlalchemy_device_repository import SQLAlchemyDeviceRepository
 from app.services.device_service import DeviceService
+
+
+def get_analytics_repository(
+    session: Annotated[Session, Depends(get_session, scope="function")],
+) -> SQLAlchemyAnalyticsRepository:
+    return SQLAlchemyAnalyticsRepository(session)
 
 
 def get_device_repository(
